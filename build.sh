@@ -11,16 +11,36 @@ PACKAGE="com.example.helloworld"
 MIN_SDK=24
 COMPILE_SDK="$ANDROID_SDK_ROOT/platforms/android-36/android.jar"
 BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/36.1.0"  # adjust to installed build-tools version
+ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/26.1.10909125
 
 # --- Prepare directories ---
 rm -rf "$BUILD_DIR"
-mkdir -p "$BUILD_DIR/classes" "$BUILD_DIR/apk" "$BUILD_DIR/generated"
 
+mkdir -p \
+    "$BUILD_DIR/classes" \
+    "$BUILD_DIR/apk" \
+    "$BUILD_DIR/generated" \
+    "$BUILD_DIR/native/lib/arm64-v8a" \
+    "$BUILD_DIR/native/lib/x86_64"
+
+
+# --- Compile native C code ---
+$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang \
+  -shared -fPIC \
+  src/native/add.c \
+  -o "$BUILD_DIR/native/lib/arm64-v8a/libnative.so"
+
+$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android24-clang \
+    -shared -fPIC \
+    src/native/add.c \
+    -o "$BUILD_DIR/native/lib/x86_64/libnative.so"
+
+# --- process resource files and manifest ---
 $BUILD_TOOLS/aapt package -f -m \
     -M AndroidManifest.xml \
     -S src/res \
-    -I $ANDROID_SDK_ROOT/platforms/android-36/android.jar \
-    -J build/generated
+    -I "$ANDROID_SDK_ROOT/platforms/android-36/android.jar" \
+    -J "$BUILD_DIR/generated"
 
 # --- Compile resources ---
 $BUILD_TOOLS/aapt package -f -m  \
@@ -41,6 +61,9 @@ $BUILD_TOOLS/d8 \
 
 # --- Merge classes.dex and resources into APK ---
 cp "$BUILD_DIR/resources.ap_" "$BUILD_DIR/$APK_NAME"
+pushd "$BUILD_DIR/native"
+zip -r "../$APK_NAME" "lib"
+popd
 zip -j "$BUILD_DIR/$APK_NAME" "$BUILD_DIR/apk/classes.dex"
 
 # --- Align APK ---
